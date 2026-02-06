@@ -1,0 +1,11 @@
+paho-mqtt>=1.6.1
+requests>=2.31.0
+numpy>=1.24.3
+soundfile>=0.12.1
+openvino>=2023.2.0
+transformers>=4.35.0
+python-dotenv>=1.0.0
+torch>=2.1.0
+ultralytics>=8.0.0
+Pillow>=10.0.0
+librosa>=0.10.0
