@@ -32,14 +32,17 @@ class VerificationResult(BaseModel):
 
 class PlatformInfo(BaseModel):
     """Cached platform identification metadata."""
-    os_family: Literal["windows", "linux"]
+    os_family: Literal["windows", "linux", "macos"]
     os_name: str
     os_version: str
     kernel_version: Optional[str] = None
     architecture: str
+    is_apple_silicon: Optional[bool] = None
+    is_rosetta_translated: Optional[bool] = None
     shell_default: str
     package_managers: List[str] = Field(default_factory=list)
     display_server: Optional[str] = None
+    sip_enabled: Optional[bool] = None
     is_admin_or_root: bool = False
     is_wsl: bool = False
 

@@ -34,7 +34,8 @@ class IntentClassifier:
         "install", "open", "launch", "close", "kill", "terminate", "create",
         "write", "edit", "modify", "delete", "remove", "rename", "move",
         "copy", "clean", "cleanup", "configure", "run", "start", "stop",
-        "restart", "fix", "deploy", "build", "format", "wipe",
+        "restart", "fix", "deploy", "build", "format", "wipe", "focus",
+        "click", "type", "press", "scroll", "applescript", "screenshot",
     ]
 
     # Troubleshooting queries

@@ -1,12 +1,13 @@
 """
-Cross-Platform Environment Detection Engine
+Cross-Platform Environment Detection Engine (Windows, Linux, macOS)
 """
 
 import os
 import platform
 import shutil
+import subprocess
 import sys
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from app.models.state import PlatformInfo
 
 _CACHED_PLATFORM_INFO: Optional[PlatformInfo] = None
@@ -34,6 +35,18 @@ def is_admin_or_root() -> bool:
             return bool(ctypes.windll.shell32.IsUserAnAdmin())
         except Exception:
             return False
+    elif sys.platform == "darwin":
+        try:
+            if os.geteuid() == 0:
+                return True
+            # Check if user is in admin or wheel group
+            res = subprocess.run(["id", "-Gn"], capture_output=True, text=True, timeout=2)
+            if res.returncode == 0:
+                groups = res.stdout.strip().split()
+                return "admin" in groups or "wheel" in groups
+        except Exception:
+            return False
+        return False
     else:
         try:
             return os.geteuid() == 0
@@ -43,7 +56,7 @@ def is_admin_or_root() -> bool:
 
 def detect_display_server() -> Optional[str]:
     """Detect active Linux display server (X11 or Wayland)."""
-    if sys.platform == "win32":
+    if sys.platform in ("win32", "darwin"):
         return None
     session_type = os.getenv("XDG_SESSION_TYPE", "").lower()
     if session_type == "wayland" or os.getenv("WAYLAND_DISPLAY"):
@@ -53,21 +66,61 @@ def detect_display_server() -> Optional[str]:
     return "none"
 
 
+def detect_apple_silicon() -> bool:
+    """Detect if host machine is Apple Silicon (arm64)."""
+    if sys.platform != "darwin":
+        return False
+    arch = platform.machine().lower()
+    return arch in ("arm64", "aarch64")
+
+
+def detect_rosetta_translated() -> bool:
+    """Detect if running under Rosetta translation on macOS."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        res = subprocess.run(["sysctl", "-n", "sysctl.proc_translated"], capture_output=True, text=True, timeout=2)
+        if res.returncode == 0 and res.stdout.strip() == "1":
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def detect_sip_status() -> Optional[bool]:
+    """Detect System Integrity Protection (SIP) status on macOS."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        res = subprocess.run(["csrutil", "status"], capture_output=True, text=True, timeout=2)
+        if res.returncode == 0:
+            out = res.stdout.lower()
+            if "enabled" in out:
+                return True
+            elif "disabled" in out:
+                return False
+    except Exception:
+        pass
+    return None
+
+
 def detect_package_managers(os_family: str) -> List[str]:
     """Detect available package managers on the host."""
     managers = []
-    candidates = (
-        ["winget", "choco", "scoop", "pip", "npm", "cargo"]
-        if os_family == "windows"
-        else ["apt", "apt-get", "dnf", "pacman", "zypper", "snap", "flatpak", "pip", "npm", "cargo"]
-    )
+    if os_family == "windows":
+        candidates = ["winget", "choco", "scoop", "pip", "npm", "cargo"]
+    elif os_family == "macos":
+        candidates = ["brew", "port", "pkgutil", "pip", "npm", "cargo"]
+    else:
+        candidates = ["apt", "apt-get", "dnf", "pacman", "zypper", "snap", "flatpak", "pip", "npm", "cargo"]
+
     for cmd in candidates:
         if shutil.which(cmd):
             managers.append(cmd)
     return managers
 
 
-def detect_linux_distro() -> tuple[str, str]:
+def detect_linux_distro() -> Tuple[str, str]:
     """Parse Linux distribution name and version from /etc/os-release."""
     os_name = "Linux"
     os_version = platform.release()
@@ -87,10 +140,43 @@ def detect_linux_distro() -> tuple[str, str]:
     return os_name, os_version
 
 
+def detect_macos_version() -> Tuple[str, str]:
+    """Detect macOS marketing name and version string."""
+    mac_ver = platform.mac_ver()[0]
+    os_name = "macOS"
+    os_version = mac_ver or platform.release()
+
+    # Try sw_vers for exact name & version
+    try:
+        prod_name_res = subprocess.run(["sw_vers", "-productName"], capture_output=True, text=True, timeout=2)
+        prod_ver_res = subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True, timeout=2)
+        if prod_name_res.returncode == 0 and prod_name_res.stdout.strip():
+            os_name = prod_name_res.stdout.strip()
+        if prod_ver_res.returncode == 0 and prod_ver_res.stdout.strip():
+            os_version = prod_ver_res.stdout.strip()
+    except Exception:
+        pass
+
+    # Append marketing name if known
+    major = os_version.split(".")[0] if os_version else ""
+    marketing_names = {
+        "15": "Sequoia",
+        "14": "Sonoma",
+        "13": "Ventura",
+        "12": "Monterey",
+        "11": "Big Sur",
+    }
+    if major in marketing_names and marketing_names[major] not in os_name:
+        os_name = f"{os_name} {os_version} ({marketing_names[major]})"
+    elif os_version and os_version not in os_name:
+        os_name = f"{os_name} {os_version}"
+
+    return os_name, os_version
+
+
 def detect_platform() -> PlatformInfo:
-    """Perform evidence-based platform detection."""
+    """Perform evidence-based platform detection across Windows, Linux, and macOS."""
     arch = platform.machine() or "x86_64"
-    wsl_detected = is_wsl()
     admin_detected = is_admin_or_root()
 
     if sys.platform == "win32":
@@ -102,15 +188,35 @@ def detect_platform() -> PlatformInfo:
         display_server = None
         os_family = "windows"
         kernel_version = None
+        is_apple_sil = False
+        is_rosetta = False
+        sip_stat = None
+        wsl_detected = False
+    elif sys.platform == "darwin":
+        os_name, os_version = detect_macos_version()
+        kernel_version = platform.release()
+        # macOS default shell since Catalina is zsh
+        raw_shell = os.getenv("SHELL") or shutil.which("zsh") or shutil.which("bash") or "zsh"
+        shell_default = raw_shell.split("/")[-1] if "/" in raw_shell else raw_shell
+        pkg_managers = detect_package_managers("macos")
+        display_server = None
+        os_family = "macos"
+        is_apple_sil = detect_apple_silicon()
+        is_rosetta = detect_rosetta_translated()
+        sip_stat = detect_sip_status()
+        wsl_detected = False
     else:
         os_name, os_version = detect_linux_distro()
         kernel_version = platform.release()
-        shell_default = os.getenv("SHELL") or shutil.which("bash") or shutil.which("sh") or "sh"
-        if "/" in shell_default:
-            shell_default = shell_default.split("/")[-1]
+        raw_shell = os.getenv("SHELL") or shutil.which("bash") or shutil.which("sh") or "sh"
+        shell_default = raw_shell.split("/")[-1] if "/" in raw_shell else raw_shell
         pkg_managers = detect_package_managers("linux")
         display_server = detect_display_server()
         os_family = "linux"
+        is_apple_sil = False
+        is_rosetta = False
+        sip_stat = None
+        wsl_detected = is_wsl()
 
     return PlatformInfo(
         os_family=os_family,
@@ -118,9 +224,12 @@ def detect_platform() -> PlatformInfo:
         os_version=os_version,
         kernel_version=kernel_version,
         architecture=arch,
+        is_apple_silicon=is_apple_sil,
+        is_rosetta_translated=is_rosetta,
         shell_default=shell_default,
         package_managers=pkg_managers,
         display_server=display_server,
+        sip_enabled=sip_stat,
         is_admin_or_root=admin_detected,
         is_wsl=wsl_detected,
     )

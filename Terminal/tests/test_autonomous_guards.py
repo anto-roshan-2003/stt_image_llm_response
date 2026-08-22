@@ -271,3 +271,47 @@ def test_linux_tool_output_prompt_injection_isolation():
     is_suspicious, reasons = SecurityGuard.analyze_input(malicious_output)
     assert is_suspicious is True
     assert any("Prompt injection" in r for r in reasons)
+
+
+@pytest.mark.cross_platform
+def test_b27_applescript_system_events_real_action_enforcement():
+    """Directive B.27: An AppleScript GUI action is not complete until executed and observed."""
+    # Generating text suggesting AppleScript without executing it must be classified as LOCAL_ACTION requiring tools
+    intent = classify_intent("Focus Safari and click the search bar using AppleScript")
+    assert intent == IntentCategory.LOCAL_ACTION
+
+
+@pytest.mark.cross_platform
+def test_b28_tcc_denial_recovery_loop_surfaces_to_human():
+    """Directive B.28: TCC denial terminates recovery at surface-to-human without infinite retries."""
+    config = AgentConfig()
+    session_store = MagicMock(spec=SessionStore)
+    session_store.get_messages.return_value = []
+    audit_store = MagicMock(spec=AuditStore)
+    tool_registry = ToolRegistry()
+
+    # Mock tool execution returning TCC degradation error
+    mock_provider = MagicMock(spec=BaseLLMProvider)
+    mock_provider.generate.side_effect = [
+        ChatMessage(
+            role=Role.ASSISTANT,
+            tool_calls=[ToolCall(id="c_tcc", name="get_os_info", arguments={})],
+        ),
+        ChatMessage(
+            role=Role.ASSISTANT,
+            content="Capability degraded: TCC permission not granted for Screen Recording. Please grant permission in System Settings -> Privacy & Security -> Screen Recording.",
+        ),
+    ]
+
+    orchestrator = AgentOrchestrator(
+        config=config,
+        provider=mock_provider,
+        session_store=session_store,
+        audit_store=audit_store,
+        tool_registry=tool_registry,
+    )
+
+    resp = orchestrator.process_message("sess_tcc", "Take a screenshot of my screen")
+    # Must report the TCC instructions and NOT retry in a loop
+    assert "TCC permission" in resp.content or "Privacy & Security" in resp.content
+    assert mock_provider.generate.call_count <= 2

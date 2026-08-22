@@ -1,4 +1,4 @@
-name: Cross-Platform AI Agent CI
+name: Cross-Platform AI Agent CI (Windows, Linux, macOS)
 
 on:
   push:
@@ -14,8 +14,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
         python-version: ["3.10", "3.11"]
+
+    defaults:
+      run:
+        working-directory: Terminal
 
     steps:
       - name: Checkout Repository
@@ -26,8 +30,22 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: 'pip'
+          cache-dependency-path: 'Terminal/requirements.txt'
 
-      - name: Install Dependencies
+      - name: Install Linux system dependencies (ubuntu only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y xvfb wmctrl xdotool x11-utils imagemagick
+
+      - name: Start Xvfb virtual display (ubuntu only)
+        if: runner.os == 'Linux'
+        run: |
+          Xvfb :99 -screen 0 1920x1080x24 &
+          echo "DISPLAY=:99" >> $GITHUB_ENV
+          sleep 1
+
+      - name: Install Python Dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
@@ -35,4 +53,11 @@ jobs:
 
       - name: Run Full Cross-Platform Pytest Suite
         run: |
-          python -m pytest tests/ -v
+          python -m pytest tests/ -v --tb=short
+
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-results-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: Terminal/.pytest_cache/

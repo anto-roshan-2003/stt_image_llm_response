@@ -74,8 +74,23 @@ class LinuxDiagnosticsProvider(DiagnosticsProvider):
                     if len(parts) >= 3:
                         top.append({"ProcessName": parts[0], "MB": round(int(parts[2]) / 1024, 1)})
                 health_data["metrics"]["top_memory_consumers"] = top
+                health_data["top_memory_consumers"] = top
         except Exception:
             pass
+
+        # Populate top-level fields for cross-platform schema parity
+        health_data["ram"] = health_data["metrics"].get("ram", {
+            "total_mb": 0.0,
+            "used_mb": 0.0,
+            "free_mb": 0.0,
+            "used_percent": 0.0,
+            "load_percent": 0.0,
+        })
+        if "used_percent" not in health_data["ram"]:
+            health_data["ram"]["used_percent"] = health_data["ram"].get("load_percent", 0.0)
+        health_data["top_memory_consumers"] = health_data.get("top_memory_consumers", [])
+        health_data["unresponsive_processes"] = health_data.get("unresponsive_processes", [])
+        health_data["cpu_load_percent"] = health_data.get("cpu_load_percent", 0.0)
 
         return health_data
 
@@ -151,6 +166,8 @@ class LinuxDiagnosticsProvider(DiagnosticsProvider):
         found_bytes = 0
         deleted_bytes = 0
         items_count = 0
+        deleted_count = 0
+        failed_count = 0
 
         for tp in temp_paths:
             if os.path.exists(tp):
@@ -162,14 +179,24 @@ class LinuxDiagnosticsProvider(DiagnosticsProvider):
                             found_bytes += sz
                             items_count += 1
                             if not dry_run:
-                                os.remove(p)
-                                deleted_bytes += sz
+                                try:
+                                    os.remove(p)
+                                    deleted_bytes += sz
+                                    deleted_count += 1
+                                except Exception:
+                                    failed_count += 1
                         except Exception:
                             pass
 
         return {
+            "target_directory": "/tmp",
             "dry_run": dry_run,
             "items_inspected": items_count,
+            "total_files_scanned": items_count,
+            "total_temp_size_mb": round(found_bytes / (1024 * 1024), 2),
             "found_mb": round(found_bytes / (1024 * 1024), 2),
             "cleaned_mb": round(deleted_bytes / (1024 * 1024), 2) if not dry_run else 0,
+            "deleted_files_count": deleted_count if not dry_run else 0,
+            "reclaimed_mb": round(deleted_bytes / (1024 * 1024), 2) if not dry_run else round(found_bytes / (1024 * 1024), 2),
+            "locked_files_skipped": failed_count,
         }

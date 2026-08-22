@@ -76,13 +76,53 @@ class LinuxGUIProvider(GUIProvider):
         try:
             if pid:
                 res = subprocess.run(["kill", "-0", str(pid)], capture_output=True, text=True)
-                return {"running": res.returncode == 0, "pid": pid}
+                running = res.returncode == 0
+                total_mem = 0.0
+                if running:
+                    try:
+                        mem_out = subprocess.run(
+                            ["ps", "-p", str(pid), "-o", "rss="],
+                            capture_output=True, text=True, timeout=3
+                        )
+                        rss_kb = int(mem_out.stdout.strip() or 0)
+                        total_mem = round(rss_kb / 1024.0, 2)
+                    except Exception:
+                        pass
+                return {
+                    "running": running, "pid": pid,
+                    "process_count": 1 if running else 0,
+                    "total_memory_mb": total_mem,
+                }
             elif process_name:
-                res = subprocess.run(["pgrep", "-f", process_name], capture_output=True, text=True)
-                return {"running": res.returncode == 0, "process_name": process_name}
+                pgrep = subprocess.run(["pgrep", "-f", process_name], capture_output=True, text=True)
+                pids = [p.strip() for p in pgrep.stdout.strip().splitlines() if p.strip()]
+                running = pgrep.returncode == 0 and len(pids) > 0
+                total_mem = 0.0
+                if running:
+                    try:
+                        ps_out = subprocess.run(
+                            ["ps", "-p", ",".join(pids), "-o", "rss="],
+                            capture_output=True, text=True, timeout=3
+                        )
+                        rss_total = sum(
+                            int(r.strip()) for r in ps_out.stdout.strip().splitlines() if r.strip().isdigit()
+                        )
+                        total_mem = round(rss_total / 1024.0, 2)
+                    except Exception:
+                        pass
+                return {
+                    "running": running,
+                    "process_name": process_name,
+                    "process_count": len(pids),
+                    "total_memory_mb": total_mem,
+                    "pids": [int(p) for p in pids],
+                }
         except Exception:
             pass
-        return {"running": False, "target": process_name or pid}
+        return {
+            "running": False, "target": process_name or pid,
+            "process_count": 0, "total_memory_mb": 0.0,
+        }
 
     def close_app(
         self, process_name: Optional[str] = None, pid: Optional[int] = None, force: bool = False
@@ -111,7 +151,11 @@ class LinuxGUIProvider(GUIProvider):
                 try:
                     res = subprocess.run(["grim", out], capture_output=True, text=True, timeout=5)
                     if res.returncode == 0 and os.path.exists(out):
-                        return {"success": True, "output_path": out}
+                        return {
+                            "success": True,
+                            "output_path": out,
+                            "file_size_bytes": os.path.getsize(out),
+                        }
                 except Exception:
                     pass
             return {
@@ -124,14 +168,22 @@ class LinuxGUIProvider(GUIProvider):
             try:
                 res = subprocess.run(["scrot", out], capture_output=True, text=True, timeout=5)
                 if res.returncode == 0 and os.path.exists(out):
-                    return {"success": True, "output_path": out}
+                    return {
+                        "success": True,
+                        "output_path": out,
+                        "file_size_bytes": os.path.getsize(out),
+                    }
             except Exception:
                 pass
         elif shutil.which("import"):  # ImageMagick
             try:
                 res = subprocess.run(["import", "-window", "root", out], capture_output=True, text=True, timeout=5)
                 if res.returncode == 0 and os.path.exists(out):
-                    return {"success": True, "output_path": out}
+                    return {
+                        "success": True,
+                        "output_path": out,
+                        "file_size_bytes": os.path.getsize(out),
+                    }
             except Exception:
                 pass
 

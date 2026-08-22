@@ -1,5 +1,5 @@
 """
-Per-OS Capability Matrix and Degradation Explanations
+Per-OS Capability Matrix and Degradation Explanations (Windows, Linux, macOS)
 """
 
 from enum import Enum
@@ -27,7 +27,7 @@ def get_capability_matrix(platform_info: Optional[PlatformInfo] = None) -> Dict[
     info = platform_info or get_platform_info()
     matrix: Dict[str, CapabilityDetail] = {}
 
-    # 1. Core OS & System inspection (Always available)
+    # 1. Core OS & System inspection (Always available across all OSes)
     matrix["system_inspection"] = CapabilityDetail(
         name="system_inspection",
         status=CapabilityStatus.AVAILABLE,
@@ -47,6 +47,7 @@ def get_capability_matrix(platform_info: Optional[PlatformInfo] = None) -> Dict[
     matrix["filesystem_operations"] = CapabilityDetail(
         name="filesystem_operations",
         status=CapabilityStatus.AVAILABLE,
+        reason="System Integrity Protection (SIP) protects /System and root binaries on macOS" if info.os_family == "macos" and info.sip_enabled else None,
     )
     matrix["terminal_execution"] = CapabilityDetail(
         name="terminal_execution",
@@ -64,8 +65,14 @@ def get_capability_matrix(platform_info: Optional[PlatformInfo] = None) -> Dict[
             name="service_management",
             status=CapabilityStatus.AVAILABLE,
         )
+    elif info.os_family == "macos":
+        matrix["service_management"] = CapabilityDetail(
+            name="service_management",
+            status=CapabilityStatus.AVAILABLE,
+            reason="Managed via launchctl and LaunchDaemons/LaunchAgents plists.",
+        )
     else:
-        # Check systemd / init
+        # Linux: check systemd / init
         matrix["service_management"] = CapabilityDetail(
             name="service_management",
             status=CapabilityStatus.AVAILABLE if not info.is_wsl else CapabilityStatus.DEGRADED,
@@ -86,7 +93,26 @@ def get_capability_matrix(platform_info: Optional[PlatformInfo] = None) -> Dict[
             name="window_management",
             status=CapabilityStatus.AVAILABLE,
         )
+    elif info.os_family == "macos":
+        matrix["gui_screen_capture"] = CapabilityDetail(
+            name="gui_screen_capture",
+            status=CapabilityStatus.DEGRADED,
+            reason="Capability degraded: Requires macOS Screen Recording TCC permission (System Settings → Privacy & Security → Screen Recording). In headless CI runners, TCC permission cannot be granted non-interactively.",
+            fallback="Use terminal/process tools or execute screencapture CLI when permission is granted interactively.",
+        )
+        matrix["gui_input_simulation"] = CapabilityDetail(
+            name="gui_input_simulation",
+            status=CapabilityStatus.DEGRADED,
+            reason="Capability degraded: Requires macOS Accessibility TCC permission (System Settings → Privacy & Security → Accessibility). In headless CI runners, TCC permission cannot be granted non-interactively.",
+            fallback="Use terminal CLI tools directly.",
+        )
+        matrix["window_management"] = CapabilityDetail(
+            name="window_management",
+            status=CapabilityStatus.AVAILABLE,
+            reason="Managed via AppleScript / System Events (requires Accessibility permission; degrades gracefully if denied with AppleScript error -1743).",
+        )
     else:
+        # Linux
         if info.display_server == "wayland":
             matrix["gui_screen_capture"] = CapabilityDetail(
                 name="gui_screen_capture",

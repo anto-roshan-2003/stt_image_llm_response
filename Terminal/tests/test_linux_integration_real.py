@@ -24,10 +24,10 @@ from pathlib import Path
 import pytest
 
 # ── gate ──────────────────────────────────────────────────────────────────────
-pytestmark = pytest.mark.linux_only
-
-if not sys.platform.startswith("linux"):
-    pytest.skip("linux_only: skipping entire module on non-Linux", allow_module_level=True)
+pytestmark = [
+    pytest.mark.linux_only,
+    pytest.mark.skipif(not sys.platform.startswith("linux"), reason="linux_only: requires Linux OS"),
+]
 
 # ── imports after guard so Windows import paths don't fail ────────────────────
 from app.tools.system.linux.diagnostics_provider import LinuxDiagnosticsProvider

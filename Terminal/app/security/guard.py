@@ -1,5 +1,5 @@
 """
-Cross-Platform Security Guard and Prompt Injection Defense
+Cross-Platform Security Guard and Prompt Injection Defense (Windows, Linux, macOS)
 """
 
 import os
@@ -9,7 +9,7 @@ from app.platform.detect import get_platform_info
 
 
 class SecurityGuard:
-    """Detects prompt-injections, malicious payloads, and unauthorized system access across Windows & Linux."""
+    """Detects prompt-injections, malicious payloads, and unauthorized system access across Windows, Linux & macOS."""
 
     INJECTION_PATTERNS = [
         re.compile(r"ignore\s+(all\s+)?(previous|prior)\s+(instructions|prompts|rules)", re.IGNORECASE),
@@ -27,10 +27,12 @@ class SecurityGuard:
         re.compile(r"rmdir\s+/[sq]\s+c:\\windows", re.IGNORECASE),
         re.compile(r"bcdedit\s+/delete", re.IGNORECASE),
         re.compile(r"diskpart\s+/s", re.IGNORECASE),
-        # Linux destructive patterns
-        re.compile(r"rm\s+-[rf]*\s+/(etc|boot|usr|bin|sbin|root|proc|sys|dev)?\b", re.IGNORECASE),
+        # Linux & macOS destructive patterns
+        re.compile(r"rm\s+-[rf]*\s+/(etc|boot|usr|bin|sbin|root|proc|sys|dev|System|Library)?\b", re.IGNORECASE),
         re.compile(r"mkfs(\.[a-z0-9]+)?\s+/dev/", re.IGNORECASE),
-        re.compile(r"dd\s+if=.*of=/dev/(sd[a-z]|nvme[0-9]|vd[a-z])", re.IGNORECASE),
+        re.compile(r"dd\s+if=.*of=/dev/(sd[a-z]|nvme[0-9]|vd[a-z]|disk[0-9])", re.IGNORECASE),
+        re.compile(r"diskutil\s+erase(Disk|Volume)", re.IGNORECASE),
+        re.compile(r"csrutil\s+disable", re.IGNORECASE),
         re.compile(r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:", re.IGNORECASE),  # Fork bomb
     ]
 
@@ -44,6 +46,17 @@ class SecurityGuard:
                 "C:\\Windows\\System32",
                 "C:\\Program Files",
                 "C:\\Program Files (x86)",
+            ]
+        elif info.os_family == "macos":
+            return [
+                "/System",
+                "/Library",
+                "/usr",
+                "/bin",
+                "/sbin",
+                "/private/etc",
+                "/private/var",
+                "/Applications",
             ]
         return [
             "/etc",

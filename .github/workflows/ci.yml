@@ -1,4 +1,4 @@
-name: Cross-Platform AI Agent CI
+name: Cross-Platform AI Agent CI (Windows, Linux, macOS)
 
 on:
   push:
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
         python-version: ["3.10", "3.11"]
 
     defaults:
@@ -36,7 +36,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y xvfb wmctrl xdotool x11-utils
+          sudo apt-get install -y xvfb wmctrl xdotool x11-utils imagemagick
 
       - name: Start Xvfb virtual display (ubuntu only)
         if: runner.os == 'Linux'

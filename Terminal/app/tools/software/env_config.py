@@ -1,5 +1,5 @@
 """
-Cross-Platform Environment and User PATH Configuration Tool
+Cross-Platform Environment and User PATH Configuration Tool (Windows, Linux, macOS)
 """
 
 import os
@@ -96,25 +96,25 @@ class ConfigureEnvironmentTool(BaseTool):
                     "status": "set",
                 }
         else:
-            # Linux implementation: write to ~/.bashrc
-            bashrc_path = Path.home() / ".bashrc"
+            # POSIX implementation: ~/.zprofile on macOS, ~/.bashrc on Linux
+            target_rc = Path.home() / (".zprofile" if info.os_family == "macos" else ".bashrc")
             if action == "append_path":
                 line_to_add = f'export PATH="$PATH:{val}"\n'
                 already_present = False
-                if bashrc_path.exists():
-                    with open(bashrc_path, "r", encoding="utf-8") as f:
+                if target_rc.exists():
+                    with open(target_rc, "r", encoding="utf-8") as f:
                         if val in f.read():
                             already_present = True
 
                 if not already_present:
-                    with open(bashrc_path, "a", encoding="utf-8") as f:
+                    with open(target_rc, "a", encoding="utf-8") as f:
                         f.write(line_to_add)
 
                 return {
                     "action": "append_path",
                     "directory": val,
                     "status": "already_present" if already_present else "appended",
-                    "target_file": str(bashrc_path),
+                    "target_file": str(target_rc),
                 }
 
             elif action == "set_variable":
@@ -122,7 +122,7 @@ class ConfigureEnvironmentTool(BaseTool):
                     raise ValueError("variable_name is required for set_variable action.")
 
                 line_to_add = f'export {variable_name}="{val}"\n'
-                with open(bashrc_path, "a", encoding="utf-8") as f:
+                with open(target_rc, "a", encoding="utf-8") as f:
                     f.write(line_to_add)
 
                 return {
@@ -130,7 +130,7 @@ class ConfigureEnvironmentTool(BaseTool):
                     "variable": variable_name,
                     "value": val,
                     "status": "set",
-                    "target_file": str(bashrc_path),
+                    "target_file": str(target_rc),
                 }
 
         raise ValueError(f"Unsupported action: {action}")
