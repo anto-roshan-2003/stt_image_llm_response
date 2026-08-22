@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "web-search": {
+      "name": "web-search",
+      "command": "python",
+      "args": ["-m", "app.mcp.servers.web_search_server"],
+      "enabled": true,
+      "description": "DuckDuckGo live web search and web content fetcher"
+    }
+  }
+}
