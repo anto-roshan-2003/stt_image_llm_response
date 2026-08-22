@@ -49,6 +49,8 @@ def test_verify_software_tool():
     assert res.data["evidence"]["executable"]["found"] is True
 
 
+import sys
+
 def test_install_software_command_builder():
     tool = InstallSoftwareTool()
     assert tool.permission_level == PermissionLevel.LEVEL_2_APPROVAL_REQUIRED
@@ -61,12 +63,14 @@ def test_install_software_command_builder():
     ]
 
     # Test pip command construction
+    pip_bin = "pip.exe" if sys.platform == "win32" else "pip"
     cmd_pip = tool._build_command("pip", "pydantic", version="2.5.0", global_install=False)
-    assert cmd_pip == ["pip.exe", "install", "pydantic==2.5.0"]
+    assert cmd_pip == [pip_bin, "install", "pydantic==2.5.0"]
 
     # Test npm global command construction
+    npm_bin = "npm.cmd" if sys.platform == "win32" else "npm"
     cmd_npm = tool._build_command("npm", "typescript", version=None, global_install=True)
-    assert cmd_npm == ["npm.cmd", "install", "-g", "typescript"]
+    assert cmd_npm == [npm_bin, "install", "-g", "typescript"]
 
 
 def test_configure_environment_tool_schema():

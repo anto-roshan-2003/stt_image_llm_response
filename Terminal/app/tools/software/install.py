@@ -5,6 +5,7 @@ Software Installation Tool via Windows Package Managers
 import subprocess
 from typing import Any, Dict, Optional
 from app.models.tools import PermissionLevel
+from app.platform.detect import get_platform_info
 from app.tools.base import BaseTool
 
 
@@ -71,11 +72,13 @@ class InstallSoftwareTool(BaseTool):
 
         elif mgr == "pip":
             pkg = f"{package_name}=={version}" if version else package_name
-            return ["pip.exe", "install", pkg]
+            bin_name = "pip.exe" if get_platform_info().os_family == "windows" else "pip"
+            return [bin_name, "install", pkg]
 
         elif mgr == "npm":
             pkg = f"{package_name}@{version}" if version else package_name
-            cmd = ["npm.cmd", "install"]
+            bin_name = "npm.cmd" if get_platform_info().os_family == "windows" else "npm"
+            cmd = [bin_name, "install"]
             if global_install:
                 cmd.append("-g")
             cmd.append(pkg)

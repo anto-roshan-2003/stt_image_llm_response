@@ -1,8 +1,11 @@
-"""
-Integration and Unit tests for Phase 2 Windows Environment Inspection Tools.
-"""
-
+import sys
+import pytest
 from app.models.tools import PermissionLevel
+
+pytestmark = [
+    pytest.mark.windows_only,
+    pytest.mark.skipif(sys.platform != "win32", reason="windows_only: Windows host required"),
+]
 from app.tools.registry import ToolRegistry
 from app.tools.windows import (
     GetEnvInfoTool,

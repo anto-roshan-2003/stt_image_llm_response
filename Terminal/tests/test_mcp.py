@@ -73,12 +73,14 @@ def test_mcp_manager_add_and_stop():
     assert len(manager.clients) == 0
 
 
+import sys
+
 def test_mcp_manager_live_web_search_server_lifecycle():
     registry = ToolRegistry()
     manager = MCPManager()
     cfg = MCPServerConfig(
         name="web-search",
-        command="python",
+        command=sys.executable,
         args=["-m", "app.mcp.servers.web_search_server"],
         enabled=True,
     )

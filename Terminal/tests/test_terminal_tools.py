@@ -1,7 +1,5 @@
-"""
-Integration and Unit tests for Phase 3 Controlled Terminal Execution.
-"""
-
+import sys
+import pytest
 from app.models.tools import PermissionLevel
 from app.tools.registry import ToolRegistry
 from app.tools.terminal import (
@@ -12,32 +10,38 @@ from app.tools.terminal import (
 )
 
 
+@pytest.mark.cross_platform
 def test_command_runner_stdout_and_exit_code():
     runner = CommandRunner()
-    out = runner.run('Write-Output "Hello Terminal"', timeout_seconds=5)
+    cmd = 'Write-Output "Hello Terminal"' if sys.platform == "win32" else 'echo "Hello Terminal"'
+    out = runner.run(cmd, timeout_seconds=5)
     assert out.exit_code == 0
     assert "Hello Terminal" in out.stdout
     assert not out.timed_out
     assert out.duration_ms > 0
 
 
+@pytest.mark.cross_platform
 def test_command_runner_exit_code_failure():
     runner = CommandRunner()
     out = runner.run("exit 7", timeout_seconds=5)
     assert out.exit_code == 7
 
 
+@pytest.mark.cross_platform
 def test_command_runner_timeout():
     runner = CommandRunner()
-    # 1 second timeout on a 5 second sleep
-    out = runner.run("Start-Sleep -Seconds 5", timeout_seconds=1)
+    cmd = "Start-Sleep -Seconds 5" if sys.platform == "win32" else "sleep 5"
+    out = runner.run(cmd, timeout_seconds=1)
     assert out.timed_out
     assert out.exit_code == -1
 
 
+@pytest.mark.cross_platform
 def test_command_runner_working_directory(tmp_path):
     runner = CommandRunner()
-    out = runner.run("Get-Location", cwd=str(tmp_path), timeout_seconds=5)
+    cmd = "Get-Location" if sys.platform == "win32" else "pwd"
+    out = runner.run(cmd, cwd=str(tmp_path), timeout_seconds=5)
     assert out.exit_code == 0
     assert str(tmp_path).lower() in out.stdout.lower()
 
